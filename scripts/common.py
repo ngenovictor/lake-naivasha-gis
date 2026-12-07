@@ -19,4 +19,4 @@ LAKE_CENTRE = (36.35, -0.77)
 UTM = "EPSG:32737"
 
 # Google Earth Engine Cloud project (non-commercial registration).
-EE_PROJECT = "your-earth-engine-project-id"  # replace with your own project ID (setup, step 0)
+EE_PROJECT = "ee-project-id"  # replace with your own project ID (setup, step 0)
