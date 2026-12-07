@@ -20,4 +20,5 @@ dependencies = [
   "duckdb>=2.0.1",
   "markdown>=3.11.4",
   "imageio-ffmpeg>=0.8.2",
+  "pygments>=2.21.0",
 ]
