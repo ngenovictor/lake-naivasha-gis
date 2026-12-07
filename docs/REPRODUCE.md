@@ -32,11 +32,10 @@ Run every script from the project folder as `uv run python -I scripts/<script>.p
         uv sync          # creates .venv from pyproject.toml / uv.lock
 
 3. Set up **Google Earth Engine** (needed for steps 6, 9, 10):
-   1. Register a Cloud project for non-commercial use at https://code.earthengine.google.com/register (choose "Use with a Cloud project", then "Unpaid usage"). This project uses **`naivasha-flooding`**.
+   1. Register a Cloud project for non-commercial use at https://code.earthengine.google.com/register (choose "Use with a Cloud project", then "Unpaid usage").
    2. Enable the Earth Engine API for it: `https://console.developers.google.com/apis/api/earthengine.googleapis.com/overview?project=<id>`.
    3. Authenticate: `uv run earthengine authenticate`. Use the Google account that **owns** the project.
    4. Put the project ID in `EE_PROJECT` in `scripts/common.py`.
-   - **Gotcha:** the Cloud project *ID* (e.g. `naivasha-flooding`) is not the project *number* or display name. Using the wrong one gives "Caller does not have required permission".
 
 ## 1. Elevation data (DEM): `01_dem.py`
 
@@ -181,7 +180,7 @@ The lake has no surface outlet (a closed basin). Standard flow routing would pus
   - 2017: 147.6 km², against JRC 149.7
 - **Gotchas:**
   - Whole-year synchronous requests for 2019+ (~250 scenes) ran past a minute, so requests are split into quarters.
-  - Batch export to EE assets failed with "Asset 'projects/naivasha-flooding/assets' does not exist". A new Cloud project has no asset root until it's set up in the Code Editor's Assets tab.
+  - Batch export to EE assets failed with "Asset 'projects/<project-id>/assets' does not exist". A new Cloud project has no asset root until it's set up in the Code Editor's Assets tab.
 
 ## 10. Water level from altimetry: `13_levels.py`
 

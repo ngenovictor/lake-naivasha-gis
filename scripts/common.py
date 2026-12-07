@@ -19,11 +19,4 @@ LAKE_CENTRE = (36.35, -0.77)
 UTM = "EPSG:32737"
 
 # Google Earth Engine Cloud project (non-commercial registration).
-EE_PROJECT = "naivasha-flooding"
-
-# Author credit, shown on every output (maps, charts, PDFs, video, web pages).
-AUTHOR = "Victor N."
-AUTHOR_ROLE = "GIS and Software Engineering Consultant"
-AUTHOR_EMAIL = "victor@baruamail.com"
-AUTHOR_WEB = "victorngeno.com"
-CREDIT = f"{AUTHOR}, {AUTHOR_ROLE}  |  {AUTHOR_WEB}  |  {AUTHOR_EMAIL}"
+EE_PROJECT = "your-earth-engine-project-id"  # replace with your own project ID (setup, step 0)
