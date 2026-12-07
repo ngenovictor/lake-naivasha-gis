@@ -27,6 +27,7 @@ from shapely.geometry import shape
 
 from common import PROC, UTM
 
+# GRASS r.watershed drainage codes -> (row, column) step to the downslope neighbour
 DR = {1: (-1, 1), 2: (-1, 0), 3: (-1, -1), 4: (0, -1), 5: (1, -1), 6: (1, 0), 7: (1, 1), 8: (0, 1)}
 
 def main():
@@ -37,6 +38,7 @@ def main():
         lake = src.read(1).astype(bool)
 
     h, w = drain.shape
+    # nxt[cell] = the cell water flows to; lake cells and edge-leaving cells point to themselves
     idx = np.arange(h * w, dtype=np.int64).reshape(h, w)
     nxt = idx.copy()
     rows, cols = np.indices((h, w))
@@ -46,6 +48,7 @@ def main():
         ok = (r2 >= 0) & (r2 < h) & (c2 >= 0) & (c2 < w)
         tgt = np.where(ok, r2.clip(0, h - 1) * w + c2.clip(0, w - 1), idx[m])
         nxt[m] = tgt
+    # Pointer jumping: follow the flow two, four, eight... steps at once until every cell points to where its water ends up
     nxt = nxt.ravel()
     for i in range(40):  # 2^40 steps is far beyond any path length
         new = nxt[nxt]
@@ -54,6 +57,7 @@ def main():
         nxt = new
     print(f"pointer jumping converged after {i} rounds")
 
+    # Watershed = cells whose water ends in the lake, plus the lake; fill enclosed holes
     basin = lake.ravel()[nxt].reshape(h, w) | lake
     basin = ndimage.binary_fill_holes(basin)
     edge = basin[0].any() or basin[-1].any() or basin[:, 0].any() or basin[:, -1].any()
@@ -66,6 +70,7 @@ def main():
     prof.update(dtype="uint8", nodata=0, compress="deflate")
     with rasterio.open(PROC / "watershed_mask.tif", "w", **prof) as dst:
         dst.write(basin.astype("uint8"), 1)
+    # Raster -> polygon: keep the largest piece, smooth the 30 m staircase edges
     polys = [shape(g) for g, v in features.shapes(basin.astype("uint8"), mask=basin, transform=transform) if v == 1]
     gdf = gpd.GeoDataFrame(geometry=polys, crs=UTM)
     gdf = gdf.loc[[gdf.area.idxmax()]].reset_index(drop=True)

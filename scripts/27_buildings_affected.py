@@ -32,8 +32,10 @@ CATS = [("under_water", "Under the lake since 2010"), ("on_and_off", "Flooded on
 def main():
     flooded = gpd.read_file(PROC / "buildings_flooded.gpkg", layer="buildings_flooded")
     scen = gpd.read_file(PROC / "buildings_scenarios.gpkg", layer="buildings_scenarios")
+    # One category per building, the soonest that applies: under the lake first, then on-and-off flooding, then by level
     flooded["category"] = "under_water"
     scen = scen[~scen.id.isin(flooded.id)].copy()
+    # floods_at = the lowest scenario level that floods the building
     fa = scen.floods_at.fillna("")
     scen["category"] = None
     scen.loc[scen.episodic.astype(bool), "category"] = "on_and_off"
@@ -48,17 +50,21 @@ def main():
     order = {c: i + 1 for i, (c, _) in enumerate(CATS)}
     out["rank"] = out.category.map(order)
     out["label"] = out.category.map(dict(CATS))
+    # Homes = buildings up to 300 m2 (larger ones are mostly greenhouses, sheds and hotels)
     out["home"] = out.area_m2 <= 300
     out.to_file(PROC / "buildings_affected.gpkg", layer="buildings_affected", driver="GPKG")
     counts = out.groupby(["rank", "category", "label"]).agg(buildings=("id", "size"), homes=("home", "sum")).reset_index()
     counts.to_csv(PROC / "buildings_affected_counts.csv", index=False)
     print(counts.to_string(index=False))
 
+    # The 1906 line: outer edge of the 2026 lake plus the land below the 1906 level
     lake = gpd.read_file(PROC / "shorelines.gpkg", layer="shorelines")
     lake = lake[(lake.year == 2026) & (lake.source == "S2")].geometry.iloc[0]
     rip = gpd.read_file(PROC / "scenarios.gpkg", layer="riparian_1906").geometry.iloc[0]
+    # Close tiny gaps between the two shapes (buffer out and back 15 m)
     full = lake.union(rip).buffer(15).buffer(-15)
     polys = getattr(full, "geoms", [full])
+    # The main water body only; its outline is the line
     big = max(polys, key=lambda g: g.area)
     gpd.GeoDataFrame({"name": ["Approx. 1906 riparian line (~1890.4 m)"]}, geometry=[LineString(big.exterior.coords)],
                      crs=out.crs).to_file(PROC / "scenarios.gpkg", layer="riparian_1906_line", driver="GPKG")

@@ -24,9 +24,11 @@ BOX = [36.4035, -0.748, 36.4446, -0.7136]
 def main():
     ee.Initialize(project=EE_PROJECT)
     region = ee.Geometry.Rectangle(BOX)
+    # The scenes from that one day, mosaicked, as a true-colour picture (red, green, blue bands)
     img = (ee.ImageCollection("COPERNICUS/S2_SR_HARMONIZED").filterBounds(region)
            .filterDate(DATE, ee.Date(DATE).advance(1, "day")).mosaic()
            .visualize(bands=["B4", "B3", "B2"], min=0, max=2200, gamma=1.1))
+    # Web Mercator at 10 m, to lay over the georeferenced screenshot
     url = img.getDownloadURL({"region": region, "crs": "EPSG:3857", "scale": 10, "format": "GEO_TIFF"})
     r = requests.get(url, timeout=50)
     r.raise_for_status()

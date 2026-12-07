@@ -47,9 +47,11 @@ def fetch(name, query):
 def main():
     ws = gpd.read_file(PROC / "watershed.gpkg", layer="watershed").to_crs(4326)
     w, s, e, n = ws.total_bounds
+    # Overpass wants the box as south,west,north,east
     bb = f"{s:.4f},{w:.4f},{n:.4f},{e:.4f}"
 
     main = fetch("roads_main", f'[out:json][timeout:45];way["highway"~"^(motorway|trunk|primary|secondary|tertiary)(_link)?$"]({bb});out tags geom;')
+    # Each way's node coordinates -> a line; then clip to the watershed polygon
     rows = [{"osm_id": el["id"], "highway": el["tags"].get("highway"), "name": el["tags"].get("name"),
              "geometry": LineString([(p["lon"], p["lat"]) for p in el["geometry"]])}
             for el in main["elements"] if el["type"] == "way" and len(el.get("geometry", [])) > 1]

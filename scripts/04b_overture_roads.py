@@ -19,6 +19,7 @@ from common import SCENARIO_BBOX as LAKE_BBOX, RAW
 RELEASE = "2026-11-18.0"
 STAC = f"https://stac.overturemaps.org/{RELEASE}/collections.parquet"
 
+# Overture's STAC index lists every GeoParquet file with its bounding box: pick the files that overlap ours
 def files_for(con, collection, bbox):
     minx, miny, maxx, maxy = bbox
     rows = con.sql(f"""
@@ -33,9 +34,11 @@ def main():
     out.parent.mkdir(parents=True, exist_ok=True)
     minx, miny, maxx, maxy = LAKE_BBOX
     con = duckdb.connect()
+    # DuckDB extensions: read files over HTTPS/S3 and handle geometries
     con.sql("INSTALL httpfs; LOAD httpfs; INSTALL spatial; LOAD spatial;")
     files = files_for(con, "segment", LAKE_BBOX)
     print(f"{len(files)} segment file(s)")
+    # Keep road segments inside the box (filtering on Overture's bbox column, no geometry test needed) and save locally
     con.sql(f"""
         COPY (
           SELECT id, class, subclass, names.primary AS name, geometry
@@ -45,6 +48,7 @@ def main():
             AND bbox.ymin <= {maxy} AND bbox.ymax >= {miny}
         ) TO '{out}' (FORMAT PARQUET)
     """)
+    # Quick check: segments per road class
     print(con.sql(f"SELECT class, COUNT(*) n FROM '{out}' GROUP BY 1 ORDER BY 2 DESC").fetchall())
 
 if __name__ == "__main__":

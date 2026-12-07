@@ -16,6 +16,7 @@ SCENARIO_BBOX = (36.22, -0.92, 36.50, -0.55)  # minx, miny, maxx, maxy
 # Lake approximate centre, used to seed the pour point / lake mask.
 LAKE_CENTRE = (36.35, -0.77)
 
+# Analysis CRS: WGS 84 / UTM zone 37S, metres
 UTM = "EPSG:32737"
 
 # Google Earth Engine Cloud project (non-commercial registration).

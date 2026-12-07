@@ -31,12 +31,14 @@ def mask(year):
 
 def main():
     with rasterio.open(RAW / "jrc" / "jrc_yearly_2003_2021.tif") as s:
+        # Baseline: any water in 2010 (seasonal or permanent), so Oloiden's own water isn't counted as flooded land
         water_2010 = s.read(2010 - 2003 + 1) >= 2
     first = None
     for year in range(2011, 2027):
         m, prof = mask(year)
         if first is None:
             first = np.zeros(m.shape, "uint16")
+        # First year each dry-in-2010 cell is inside the lake
         first[(first == 0) & m & ~water_2010] = year
     still, _ = mask(2026)
     prof.update(count=1, dtype="uint16", nodata=0, compress="deflate")
@@ -46,6 +48,7 @@ def main():
     rows = []
     for lo, hi in PERIODS:
         sel = (first >= lo) & (first <= hi)
+        # Cells that first flooded in this period -> one (multi)polygon, measured in UTM
         geoms = [shape(g) for g, v in features.shapes(sel.astype("uint8"), mask=sel, transform=prof["transform"]) if v]
         g = gpd.GeoSeries(geoms, crs=prof["crs"]).to_crs(UTM).union_all()
         cell_m2 = g.area / sel.sum()  # true cell area in UTM (JRC cells are ~0.00027 deg, not exactly 30 m)

@@ -24,7 +24,9 @@ from rasterio.transform import from_origin
 
 from common import PROC, RAW
 
+# View centre and height in metres, read from the Google Maps URL (@lat,lon,...m)
 LAT, LON, VIEW_H_M = -0.7271943, 36.4235144, 4772.0
+# Screen areas covered by Google's buttons and labels (x0, y0, x1, y1 in px): made transparent
 UI_BOXES = [(0, 0, 72, 1000), (88, 16, 480, 176), (500, 14, 1400, 64), (1440, 10, 1580, 54),
             (92, 900, 172, 980), (1430, 855, 1600, 1000), (730, 985, 1600, 1000), (775, 955, 900, 985)]
 
@@ -33,8 +35,10 @@ def main():
     h, w = im.shape[:2]
     for x0, y0, x1, y1 in UI_BOXES:
         im[y0:y1, x0:x1, 3] = 0
+    # Ground metres per pixel, converted to Web Mercator metres (stretched by 1/cos(latitude))
     px = (VIEW_H_M / h) / math.cos(math.radians(LAT))
     cx, cy = Transformer.from_crs(4326, 3857, always_xy=True).transform(LON, LAT)
+    # Place the image's top-left corner so its centre falls on the view centre
     tr = from_origin(cx - w / 2 * px, cy + h / 2 * px, px, px)
     out = PROC / "google_kihoto_3857.tif"
     with rasterio.open(out, "w", driver="GTiff", width=w, height=h, count=4, dtype="uint8", crs="EPSG:3857",

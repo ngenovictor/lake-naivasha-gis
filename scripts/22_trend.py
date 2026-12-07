@@ -35,15 +35,18 @@ def main():
     rows = [(y, lv[y] - lv[y - 1], rain[y], lv[y - 1]) for y in lv.index
             if y - 1 in lv.index and y in rain.index]
     d = pd.DataFrame(rows, columns=["year", "dL", "rain", "L_prev"])
+    # Least squares: yearly level change = a + b x rain + c x last year's level
     X = np.column_stack([np.ones(len(d)), d.rain, d.L_prev])
     coef, *_ = np.linalg.lstsq(X, d.dL, rcond=None)
     pred = X @ coef
+    # Share of the year-to-year change the model explains
     r2 = 1 - ((d.dL - pred) ** 2).sum() / ((d.dL - d.dL.mean()) ** 2).sum()
     a, b, c = coef
     lines = [f"linear 2009-2026: {slope:+.3f} m/yr",
              f"rainfall model: dL = {a:.2f} + {b * 1000:.3f} * rain_m + {c:.4f} * L_prev   (n={len(d)}, R2={r2:.2f})",
              f"  -> +{b * 100:.2f} m level change per extra 100 mm of rain; equilibrium level at rain R: -(a + b*R)/c"]
 
+    # Rainfall futures to run forward from 2026
     futures = {"long-term rain": rain.loc[1981:2025].mean(), "recent rain": rain.loc[2010:2025].mean()}
     futures["recent rain +10%"] = futures["recent rain"] * 1.1
     out = [{"year": y, "scenario": "linear trend", "level_m": round(slope * y + icpt, 2)} for y in range(2026, 2041)]
@@ -51,6 +54,7 @@ def main():
         L = lv[2026]
         out.append({"year": 2026, "scenario": name, "level_m": round(L, 2)})
         for y in range(2027, 2041):
+            # Step the model one year; c < 0 makes the lake settle at -(a + b R)/c
             L = L + a + b * R + c * L
             out.append({"year": y, "scenario": name, "level_m": round(L, 2)})
         lines.append(f"  {name} ({R:.0f} mm/yr): 2030 {next(o['level_m'] for o in out if o['scenario'] == name and o['year'] == 2030)} m, "

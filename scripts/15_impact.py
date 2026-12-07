@@ -40,6 +40,7 @@ def main():
     flooded = first > 0
 
     wards = gpd.read_file(PROC / "admin.gpkg", layer="wards")
+    # Ward number for every cell of the flood grid
     ward_id = features.rasterize(((g, i + 1) for i, g in enumerate(wards.to_crs(crs).geometry)),
                                  out_shape=shape_, transform=transform, dtype="int32")
     ward_name = {i + 1: n for i, n in enumerate(wards.name)}
@@ -53,12 +54,14 @@ def main():
     for year in (2010, 2020):
         dst = np.zeros(shape_, "float32")
         with rasterio.open(PROC / f"worldpop_{year}.tif") as s:
+            # WorldPop (~100 m) onto the 30 m flood grid; 'sum' keeps the people count
             reproject(s.read(1), dst, src_transform=s.transform, src_crs=s.crs, src_nodata=-1,
                       dst_transform=transform, dst_crs=crs, dst_nodata=0, resampling=Resampling.sum)
         pop[year] = np.clip(dst, 0, None)
 
     # --- buildings
     b = gpd.read_file(PROC / "buildings.gpkg", layer="buildings")
+    # Each building takes the flood year and ward of the cell its centre falls in
     cent = b.geometry.centroid.to_crs(crs)
     rows_, cols_ = rasterio.transform.rowcol(transform, cent.x.values, cent.y.values)
     rows_, cols_ = np.asarray(rows_), np.asarray(cols_)
@@ -75,6 +78,7 @@ def main():
 
     # --- roads
     roads = gpd.read_file(PROC / "roads.gpkg", layer="roads")
+    # Road length inside each period's flooded zone, then also split by ward
     rz = gpd.overlay(roads, zones[["period", "geometry"]], how="intersection", keep_geom_type=True)
     rz["km"] = rz.length / 1000
     rz_w = gpd.overlay(rz, wards.to_crs(UTM)[["name", "geometry"]].rename(columns={"name": "ward"}),
@@ -90,6 +94,7 @@ def main():
         per.append({"period": p, "area_km2": round(sel.sum() * cell_m2 / 1e6, 2),
                     "buildings": int((bf.period == p).sum()),
                     "road_km": round(rz.loc[rz.period == p, "km"].sum(), 1),
+                    # Main roads = trunk, primary, secondary, tertiary
                     "road_km_main": round(rz.loc[(rz.period == p) & rz["class"].isin(
                         ["trunk", "primary", "secondary", "tertiary"]), "km"].sum(), 1),
                     "people_2010": int(pop[2010][sel].sum()), "people_2020": int(pop[2020][sel].sum())})

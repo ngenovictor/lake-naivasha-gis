@@ -31,7 +31,9 @@ BAD_SCL = [0, 1, 3, 8, 9, 10, 11]  # no data, saturated, cloud shadow, cloud med
 OUT_DIR = RAW / "s2"
 
 def counts(img):
+    # Clear = the scene classification (SCL) is not cloud, shadow, cirrus, snow or no data
     clear = img.select("SCL").remap(BAD_SCL, [0] * len(BAD_SCL), 1).eq(1)
+    # Water = MNDWI (green vs short-wave infrared) above 0
     wet = img.normalizedDifference(["B3", "B11"]).gt(0)
     return ee.Image.cat(wet.And(clear).rename("water"), clear.rename("clear")).toUint16()
 
@@ -39,6 +41,7 @@ def main():
     ee.Initialize(project=EE_PROJECT)
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     region = ee.Geometry.Rectangle(list(LAKE_BBOX))
+    # Download on the JRC 30 m grid, so Sentinel-2 years line up with JRC years
     proj = ee.ImageCollection("JRC/GSW1_4/YearlyHistory").first().projection().getInfo()
     for year in YEARS:
         for q, (start, end) in QUARTERS.items():
@@ -48,7 +51,9 @@ def main():
             end_date = f"{year}-{end}" if end else f"{year + 1}-01-01"
             coll = (ee.ImageCollection("COPERNICUS/S2_SR_HARMONIZED").filterBounds(region)
                     .filterDate(f"{year}-{start}", end_date)
+                    # Skip very cloudy scenes (looser before 2019, when there are few scenes)
                     .filter(ee.Filter.lt("CLOUDY_PIXEL_PERCENTAGE", 70 if year < 2019 else 20)))
+            # Per pixel: how many clear looks, and how many of them showed water, this quarter
             img = coll.map(counts).sum().unmask(0).toUint16()
             url = img.getDownloadURL({"region": region, "crs": proj["crs"], "crs_transform": proj["transform"],
                                       "format": "GEO_TIFF"})

@@ -30,10 +30,12 @@ def main():
         out = out_dir / f"worldpop_{year}.tif"
         if out.exists():
             continue
+        # Kenya's raster for that year; the band is renamed 'population' (names differ between releases)
         img = (ee.ImageCollection(coll).filter(ee.Filter.eq("country", "KEN"))
                .filter(ee.Filter.eq("year", year)).first())
         band = "population"
         img = img.select([img.bandNames().get(0)], [band])
+        # Download on WorldPop's own ~100 m grid
         proj = img.projection().getInfo()
         url = img.getDownloadURL({"region": region, "crs": proj["crs"],
                                   "crs_transform": proj["transform"], "format": "GEO_TIFF"})

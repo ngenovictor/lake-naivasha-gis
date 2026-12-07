@@ -54,6 +54,7 @@ def s2_on_grid(year, shape_, tr, crs):
                   dst_transform=tr, dst_crs=crs, resampling=Resampling.nearest)
     return m > 0
 
+# DEM bias: ground height just outside each yearly Sentinel-2 lake minus that year's satellite level (mean over 2016-2026)
 def dem_bias(dem, dem_lake, tr, crs, lv):
     diffs = []
     for year in range(2016, 2027):
@@ -78,6 +79,7 @@ def main():
 
     bias, bias_sd, n = dem_bias(dem, dem_lake, tr, crs, lv)
     print(f"[{which}] DEM shoreline - altimetry: {bias:+.2f} m (sd {bias_sd:.2f}, n={n})")
+    # 2026 lake level on the DEM: as measured, and corrected by the bias
     levels = {"mean_raw": mean26, "mean_cal": mean26 + bias, "max_cal": max26 + bias}
 
     s2 = s2_on_grid(2026, dem.shape, tr, crs)
@@ -87,6 +89,7 @@ def main():
     print(f"Sentinel-2 2026 lake: {s2.sum() * cell_km2:.1f} km2")
     tubs = {}
     for name, lvl in levels.items():
+        # 'Bathtub': ground at or below the level, connected to the lake
         low = ((dem <= lvl) & (dem > 0)) | dem_lake
         lab, _ = ndimage.label(low, structure=EIGHT)
         tub = lab == lab[rc]
@@ -100,11 +103,13 @@ def main():
         g = polygons(tub, tr, crs)
         gpd.GeoDataFrame({"variant": [name], "level_m": [round(lvl, 2)], "area_km2": [round(tub.sum() * cell_km2, 1)]},
                          geometry=[g], crs=UTM).to_file(out, layer=f"bathtub_{name}", driver="GPKG")
+        # How well the DEM's lake matches the satellite's (overlap / union)
         agree = (tub & s2).sum() / (tub | s2).sum()
         print(f"{name:9s} level {lvl:7.2f} m: DEM lake {tub.sum() * cell_km2:6.1f} km2 | "
               f"DEM-only {(tub & ~s2).sum() * cell_km2:5.1f} km2 | satellite-only {(s2 & ~tub).sum() * cell_km2:5.1f} km2 | "
               f"overlap/union {agree:.0%}")
 
+    # Where they disagree: below the level but dry on the satellite, and the reverse
     tub = tubs["mean_cal"]
     for lname, m in (("dem_only_mean_cal", tub & ~s2), ("sat_only_mean_cal", s2 & ~tub)):
         lab, n = ndimage.label(m, structure=EIGHT)

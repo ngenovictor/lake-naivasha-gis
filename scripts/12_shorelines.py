@@ -37,12 +37,14 @@ from shapely.geometry import shape
 
 from common import LAKE_CENTRE, PROC, RAW, UTM
 
+# A JRC year with more than 10% no data over 'ever water' pixels is a gap year, not a shoreline
 MAX_GAP = 0.10
 # A point inside Lake Oloiden, which joined Naivasha in 2020-22 and again from 2024.
 OLOIDEN = (36.285, -0.815)
 S2_YEARS = range(2016, 2027)
 EIGHT = np.ones((3, 3), bool)
 
+# JRC yearly water classes, one array per year
 def jrc_years():
     out = {}
     for f in sorted((RAW / "jrc").glob("jrc_yearly_*.tif")):
@@ -53,6 +55,7 @@ def jrc_years():
             prof = src.profile
     return out, prof
 
+# Sentinel-2: share of a year's clear looks that showed water, in %, summed over the four quarters
 def s2_freq(year):
     water = clear = None
     for q in range(1, 5):
@@ -63,6 +66,7 @@ def s2_freq(year):
     with np.errstate(invalid="ignore", divide="ignore"):
         return np.where(clear > 0, 100 * water / clear, np.nan)
 
+# The water body connected to the lake centre (8-neighbour), with small holes filled
 def lake_component(water, rc):
     lab, _ = ndimage.label(water, structure=EIGHT)
     if lab[rc] == 0:
@@ -75,6 +79,7 @@ def lake_component(water, rc):
     small = np.isin(hl, np.where(sizes * 900 < 0.05e6)[0] + 1)
     return lake | small
 
+# Shoreline height on the DEM: 25th percentile of the ground just outside the lake (skipped where the DEM's flat lake hides it)
 def dem_level(lake, dem_on_grid, dem_lake_on_grid):
     if lake.sum() <= dem_lake_on_grid.sum():  # lake smaller than the DEM's own (flattened) lake
         return None
@@ -100,6 +105,7 @@ def main():
     dem = on_grid(PROC / "dem_glo30_4326.tif", Resampling.bilinear)
     dem_lake = on_grid(PROC / "lake_dem_mask.tif", Resampling.nearest) > 0
 
+    # Pixels that were water in any JRC year: where no data matters
     ever = np.zeros(shape_, bool)
     for a in jrc.values():
         ever |= a >= 2
@@ -113,6 +119,7 @@ def main():
         masks[("JRC", year)] = lake_component(a >= 2, rc)
         meta[year] = {"source": "JRC", "status": "ok" if gap < 0.02 else f"partial ({gap:.0%} no data)"}
 
+    # Pick the Sentinel-2 water threshold that best matches JRC's lake area in the years both cover
     freqs = {y: s2_freq(y) for y in S2_YEARS if all((RAW / "s2" / f"s2_counts_{y}_q{q}.tif").exists() for q in range(1, 5))}
     overlap = [y for y in freqs if ("JRC", y) in masks]
     best_t, best_err = 50, None
@@ -125,6 +132,7 @@ def main():
     for y, f in freqs.items():
         masks[("S2", y)] = lake_component(np.nan_to_num(f) >= best_t, rc)
 
+    # Oloiden's basin (from 2023, when it was separate, widened 10 cells): left out of the 'without Oloiden' areas
     orc = rasterio.transform.rowcol(transform, *OLOIDEN)
     olo_lab, _ = ndimage.label(np.nan_to_num(freqs[2023]) >= best_t, structure=EIGHT)
     oloiden_zone = ndimage.binary_dilation(olo_lab == olo_lab[orc], structure=EIGHT, iterations=10)
@@ -136,6 +144,7 @@ def main():
         mp = prof.copy(); mp.update(count=1, dtype="uint8", nodata=0, compress="deflate")
         with rasterio.open(PROC / "lake_masks" / f"lake_{year}_{src_name.lower()}.tif", "w", **mp) as dst:
             dst.write(m.astype("uint8"), 1)
+        # Mask -> polygon in UTM for true areas
         geoms = [shape(g) for g, v in features.shapes(m.astype("uint8"), mask=m, transform=transform) if v == 1]
         g = gpd.GeoSeries(geoms, crs=crs).to_crs(UTM).union_all().buffer(0)
         level = dem_level(m, dem, dem_lake)
@@ -153,6 +162,7 @@ def main():
             rows.append({"year": year, "source": "JRC", "area_km2": None, "area_excl_oloiden_km2": None,
                          "oloiden_joined": None, "perimeter_km": None,
                          "dem_level_m": None, "status": m["status"]})
+    # Add the year's altimetry level next to each shoreline
     alt = {}
     with open(PROC / "level_by_year.csv") as f:
         for r in csv.DictReader(f):
@@ -165,6 +175,7 @@ def main():
     for p in polys:
         a = alt.get(p["year"])
         p["alt_mean_m"] = float(a["mean_m"]) if a else None
+    # Calibration: how far the DEM's shoreline height sits from the satellite level (the DEM bias)
     diffs = [r["dem_level_m"] - r["alt_mean_m"] for r in rows if r["dem_level_m"] and r["alt_mean_m"]
              and (r["source"] == "S2" or r["year"] < 2016)]
     if diffs:

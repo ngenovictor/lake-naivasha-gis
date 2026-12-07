@@ -16,6 +16,7 @@ from rasterio.mask import mask
 from common import PROC, RAW
 
 def main():
+    # Watershed polygon in lon/lat, the WorldPop rasters' CRS
     ws = gpd.read_file(PROC / "watershed.gpkg", layer="watershed").to_crs(4326)
     rows = []
     for src_path in sorted((RAW / "worldpop").glob("worldpop_*.tif")):
@@ -23,11 +24,13 @@ def main():
         with rasterio.open(src_path) as src:
             data = src.read(1)
             prof = src.profile
+        # Negative values are no data: set them to -1 and declare -1 as nodata
         data = np.where(data < 0, -1, data).astype("float32")
         prof.update(nodata=-1, dtype="float32", compress="deflate")
         out = PROC / src_path.name
         with rasterio.open(out, "w", **prof) as dst:
             dst.write(data, 1)
+        # Sum the people inside the watershed
         with rasterio.open(out) as src:
             clipped, _ = mask(src, ws.geometry, nodata=-1)
         total = clipped[clipped >= 0].sum()

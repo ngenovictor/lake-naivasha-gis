@@ -17,6 +17,7 @@ import requests
 from common import EE_PROJECT, LAKE_BBOX, RAW
 
 COLL = "JRC/GSW1_4/YearlyHistory"
+# Two downloads of ~19 years each: one request per chunk stays under Earth Engine's size and time limits
 CHUNKS = [(1984, 2002), (2003, 2021)]
 
 def main():
@@ -25,11 +26,13 @@ def main():
     out_dir.mkdir(parents=True, exist_ok=True)
     region = ee.Geometry.Rectangle(list(LAKE_BBOX))
     coll = ee.ImageCollection(COLL)
+    # Download on JRC's own 30 m grid (no resampling)
     proj = coll.first().projection().getInfo()
     for first, last in CHUNKS:
         out = out_dir / f"jrc_yearly_{first}_{last}.tif"
         if out.exists():
             continue
+        # One band per year (y1984, y1985, ...): waterClass 0 = no data, 1 = not water, 2 = seasonal, 3 = permanent
         imgs = [coll.filter(ee.Filter.eq("year", y)).first().select(["waterClass"], [f"y{y}"])
                 for y in range(first, last + 1)]
         stack = ee.Image.cat(imgs).toByte()
@@ -38,6 +41,7 @@ def main():
         r = requests.get(url, timeout=45)
         r.raise_for_status()
         data = r.content
+        # Earth Engine sometimes returns a zip: unpack the GeoTIFF
         if data[:2] == b"PK":
             with zipfile.ZipFile(io.BytesIO(data)) as z:
                 data = z.read(next(n for n in z.namelist() if n.endswith(".tif")))

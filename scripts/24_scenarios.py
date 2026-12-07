@@ -40,7 +40,9 @@ from shapely.geometry import shape
 
 from common import LAKE_CENTRE, PROC, RAW, UTM
 
+# FABDEM shoreline sits 0.23 m below the satellite level (19_level_contour.py): levels are shifted by this
 BIAS = -0.23
+# Highest single satellite reading, November 2025 (m, EGM2008)
 PEAK = 1889.84
 # Official 1906 high-water (riparian) mark: 1,892.8 m on the local survey datum. News reports put the
 # lake 1.4 m below it in May 2020 and ~1 m below it in late 2025; against altimetry at those times the
@@ -86,6 +88,7 @@ def main():
     lake_now = (onto(PROC / "lake_masks" / "lake_2026_s2.tif", shape_, tr, crs, Resampling.nearest) > 0) | dem_lake
     x, y = Transformer.from_crs(4326, UTM, always_xy=True).transform(*LAKE_CENTRE)
     rc = rasterio.transform.rowcol(tr, x, y)
+    # Grid edge and no-data border: a scenario touching them is cut off by the box
     edge = np.zeros(shape_, bool)
     edge[[0, -1], :] = True; edge[:, [0, -1]] = True
     edge |= ndimage.binary_dilation(~valid, structure=EIGHT)
@@ -97,12 +100,15 @@ def main():
             f = RAW / "s2" / f"s2_counts_{yr}_q{q}.tif"
             w = onto(f, shape_, tr, crs, Resampling.nearest, band=1)
             c = onto(f, shape_, tr, crs, Resampling.nearest, band=2)
+            # Wet in at least one quarter: water in half or more of at least 2 clear looks
             wet_any |= (c >= 2) & (w >= 0.5 * c)
     lab, _ = ndimage.label(wet_any | lake_now, structure=EIGHT)
+    # Keep only wet land connected to the lake, outside the 2026 yearly lake
     episodic = (lab == lab[rc]) & ~lake_now
 
     masks = {"episodic_2020_2026": episodic}
     for name, lvl in SCENARIOS.items():
+        # 'Bathtub' at each level: ground below it (bias-corrected), connected to the lake; small holes filled
         low = ((dem <= lvl + BIAS) & valid) | lake_now
         lab, _ = ndimage.label(low, structure=EIGHT)
         tub = lab == lab[rc]
@@ -112,6 +118,7 @@ def main():
         tub |= np.isin(hl, np.where(hs * cell_km2 < 0.05)[0] + 1)
         if (tub & edge & ~lake_now).any():
             print(f"WARNING {name}: reaches the edge of the FABDEM box; extent there is cut off")
+        # Only the new land beyond today's lake
         masks[name] = tub & ~lake_now
 
     # --- inputs for impact
@@ -129,6 +136,7 @@ def main():
     inb = (br >= 0) & (br < shape_[0]) & (bc >= 0) & (bc < shape_[1])
     b["ward"] = None
     b.loc[inb, "ward"] = [ward_name.get(i) for i in ward_grid[br[inb], bc[inb]]]
+    # Homes = buildings up to 300 m2
     b["home"] = b.area_m2 <= MAX_HOME_M2
     b["floods_at"] = None
     b["ground_m"] = np.nan
@@ -145,6 +153,7 @@ def main():
         hit = np.zeros(len(b), bool)
         hit[inb] = m[br[inb], bc[inb]]
         if name != "episodic_2020_2026":
+            # Scenarios run lowest first, so floods_at keeps the lowest level that reaches the building
             b.loc[hit & b.floods_at.isna(), "floods_at"] = name
         else:
             b["episodic"] = hit
@@ -158,6 +167,7 @@ def main():
             rr = gpd.clip(roads, poly)
             km_all = rr.length.sum() / 1000
             km_main = rr[rr["class"].isin(MAIN)].length.sum() / 1000
+        # People: homes x the ward's people per home (household size where unknown)
         people_b = sum(ppb.get(w, HOUSEHOLD) for w in homes.ward)
         rows.append({"scenario": name, "level_m": SCENARIOS.get(name), "new_area_km2": round(m.sum() * cell_km2, 2),
                      "buildings": len(bb), "homes": len(homes), "people_homes_x3": round(len(homes) * HOUSEHOLD),

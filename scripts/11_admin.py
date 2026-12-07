@@ -24,6 +24,7 @@ def download(level):
     out = RAW / "admin" / f"geoBoundaries-KEN-{level}.geojson"
     out.parent.mkdir(parents=True, exist_ok=True)
     if not out.exists():
+        # The geoBoundaries API returns metadata; the GeoJSON link is in gjDownloadURL
         meta = requests.get(API.format(level=level), timeout=20).json()
         r = requests.get(meta["gjDownloadURL"], timeout=45)
         r.raise_for_status()
@@ -36,17 +37,20 @@ def main():
     for level, name in LEVELS.items():
         gdf = gpd.read_file(download(level)).to_crs(UTM)
         gdf = gdf.rename(columns={"shapeName": "name"})[["name", "shapeID", "geometry"]]
+        # Keep units that touch the watershed
         hit = gdf[gdf.intersects(ws.geometry.iloc[0])].copy()
         hit["area_km2"] = (hit.area / 1e6).round(2)
         hit.to_file(PROC / "admin.gpkg", layer=name, driver="GPKG")
         print(f"{name}: {len(hit)} intersect the watershed")
         if level == "ADM3":
+            # Wards: also the part inside the watershed, dropping slivers under 0.5 km2 (boundary mismatch)
             clipped = gpd.clip(hit, ws)
             clipped["area_in_ws_km2"] = (clipped.area / 1e6).round(2)
             clipped = clipped[clipped.area_in_ws_km2 > 0.5]
             clipped.to_file(PROC / "admin.gpkg", layer="wards_in_watershed", driver="GPKG")
             print("wards with >0.5 km2 in the watershed:", len(clipped))
             print(", ".join(sorted(clipped.name)))
+    # Kenya's outline (all counties merged, simplified) for locator maps
     adm1 = gpd.read_file(download("ADM1"))
     gpd.GeoDataFrame({"name": ["Kenya"]}, geometry=[adm1.union_all().simplify(0.01)], crs=adm1.crs).to_file(
         PROC / "admin.gpkg", layer="kenya_outline", driver="GPKG")

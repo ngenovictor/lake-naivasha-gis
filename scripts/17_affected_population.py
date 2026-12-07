@@ -35,6 +35,7 @@ MAX_HOME_M2 = 300
 PERIODS = [(2011, 2015), (2016, 2020), (2021, 2023), (2024, 2026)]
 YEARS = list(range(2016, 2024))
 
+# Which Open Buildings years count as 'before flooding' for each period (the record starts in 2016)
 def pre_flood_index(lo):
     if lo < 2016:
         return None
@@ -50,6 +51,7 @@ def main():
     zones = gpd.read_file(PROC / "flood_zones.gpkg", layer="zones")
     cell_m2 = zones.area_km2.sum() * 1e6 / (first_full > 0).sum()
     with rasterio.open(RAW / "open_buildings_temporal" / "obt_count_2016_2023.tif") as src:
+        # Buildings per 30 m cell and year (mean of 0.25 m2 source pixels x cell area), cut to the flood grid's window
         obt = np.nan_to_num(src.read().astype("float64")) * cell_m2 / 0.25
         otr, oshape = src.transform, (src.height, src.width)
         win = rasterio.windows.from_bounds(*src.bounds, transform=ftr)
@@ -57,6 +59,7 @@ def main():
     first = first_full[r0:r0 + oshape[0], c0:c0 + oshape[1]]
 
     wards = gpd.read_file(PROC / "admin.gpkg", layer="wards")
+    # Ward number for each cell
     ward_grid = features.rasterize(((g, i + 1) for i, g in enumerate(wards.to_crs(fcrs).geometry)),
                                    out_shape=oshape, transform=otr, dtype="int32")
     ward_names = dict(enumerate(wards.name, start=1))
@@ -89,13 +92,16 @@ def main():
     rows, ward_rows = [], {}
     for lo, hi in PERIODS:
         p = f"{lo}-{hi}"
+        # Cells that first flooded in this period
         sel = (first >= lo) & (first <= hi)
         idx = pre_flood_index(lo)
         sub = bf[bf.period == p]
+        # Home-sized share of today's mapped buildings there (overall share if too few)
         share = (sub.area_m2 <= MAX_HOME_M2).mean() if len(sub) >= 10 else home_share_all
         if idx is None:
             n_build = None
         else:
+            # Buildings standing before the flood: median over the chosen years
             per_year = [obt[i][sel].sum() for i in idx]
             n_build = float(np.median(per_year))
         homes_pre = None if n_build is None else n_build * share
@@ -106,6 +112,7 @@ def main():
                 if not ws.any():
                     continue
                 n_w = float(np.median([obt[i][ws].sum() for i in idx])) * share
+                # Method B: the ward's people per home (household size if the ward has too few buildings)
                 ratio = ppb.get(wname, HOUSEHOLD_SIZE)
                 est_b += n_w * ratio
                 wr = ward_rows.setdefault(wname, {"ward": wname, "homes_pre_flood": 0.0, "A_households_x3": 0.0,

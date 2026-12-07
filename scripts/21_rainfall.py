@@ -19,17 +19,21 @@ from common import EE_PROJECT, PROC
 def main():
     ee.Initialize(project=EE_PROJECT)
     ws = gpd.read_file(PROC / "watershed.gpkg", layer="watershed").to_crs(4326)
+    # Watershed as an Earth Engine geometry (simplified ~200 m to keep the request small)
     geom = ee.Geometry(ws.geometry.iloc[0].simplify(0.002).__geo_interface__)
     chirps = ee.ImageCollection("UCSB-CHG/CHIRPS/DAILY")
+    # Latest CHIRPS day: the current year is partial ('days' records how many)
     last = ee.Date(chirps.aggregate_max("system:time_start")).format("YYYY-MM-dd").getInfo()
     years = list(range(1981, int(last[:4]) + 1))
 
     def per_year(y):
         y = ee.Number(y)
+        # Sum the year's daily rasters, then average over the watershed at CHIRPS's 5 km scale
         c = chirps.filterDate(ee.Date.fromYMD(y, 1, 1), ee.Date.fromYMD(y.add(1), 1, 1))
         v = c.sum().reduceRegion(ee.Reducer.mean(), geom, 5000).get("precipitation")
         return ee.Feature(None, {"year": y, "rain_mm": v, "days": c.size()})
 
+    # All years computed server-side in one request
     fc = ee.FeatureCollection(ee.List(years).map(per_year)).getInfo()
     df = pd.DataFrame([f["properties"] for f in fc["features"]])
     df["rain_mm"] = df.rain_mm.round(0)

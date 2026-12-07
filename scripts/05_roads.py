@@ -17,20 +17,24 @@ from shapely.geometry import box
 from common import SCENARIO_BBOX, PROC, RAW, UTM
 
 def main():
+    # Main roads over the watershed from OSM (04_osm.py)
     main_roads = gpd.read_file(RAW / "osm" / "roads_main.gpkg").rename(columns={"highway": "class"})
     main_roads["source"] = "OSM (Overpass)"
     con = duckdb.connect()
     con.sql("INSTALL spatial; LOAD spatial;")
+    # All roads near the shore from Overture (04b)
     df = con.sql(f"SELECT class, name, ST_AsWKB(geometry) AS wkb "
                  f"FROM '{RAW / 'overture' / 'roads_shore.parquet'}'").df()
     shore = gpd.GeoDataFrame(df.drop(columns="wkb"),
                              geometry=gpd.GeoSeries.from_wkb(df.wkb.map(bytes)), crs=4326)
     shore["source"] = "Overture (from OSM)"
     shore_box = box(*SCENARIO_BBOX)  # the box Overture shore roads cover (04b)
+    # Drop OSM roads inside the shore box, where Overture already has them all (no duplicates)
     main_roads = main_roads[~main_roads.intersects(shore_box)]
     roads = pd.concat([main_roads[["class", "name", "source", "geometry"]],
                        shore[["class", "name", "source", "geometry"]]], ignore_index=True)
     roads = gpd.GeoDataFrame(roads, crs=4326).to_crs(UTM)
+    # Lengths in metres (UTM)
     roads["length_m"] = roads.length.round(1)
     roads.to_file(PROC / "roads.gpkg", layer="roads", driver="GPKG")
     km = roads.groupby("class").length_m.sum().div(1000).round(1).sort_values(ascending=False)

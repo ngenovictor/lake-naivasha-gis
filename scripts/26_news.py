@@ -18,6 +18,7 @@ from common import PROC, ROOT
 
 def main():
     df = pd.read_csv(ROOT / "news" / "news.csv", parse_dates=["date"])
+    # Each story is a point at the place it reports on (lon/lat in news.csv)
     gdf = gpd.GeoDataFrame(df, geometry=gpd.points_from_xy(df.lon, df.lat), crs=4326)
     gdf["date"] = gdf.date.dt.strftime("%Y-%m-%d")
     gdf.to_file(PROC / "news.gpkg", layer="news", driver="GPKG")

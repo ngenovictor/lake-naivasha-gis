@@ -41,6 +41,7 @@ def download():
     region = ee.Geometry.Rectangle(BOX)
     img = (ee.ImageCollection("COPERNICUS/S2_SR_HARMONIZED").filterBounds(region)
            .filterDate(DATE, ee.Date(DATE).advance(1, "day")).mosaic()
+           # Blue, green, red, near-infrared and short-wave infrared bands of the one cloud-free day
            .select(["B2", "B3", "B4", "B8", "B11"]).toInt16())
     url = img.getDownloadURL({"region": region, "crs": "EPSG:3857", "scale": 10, "format": "GEO_TIFF"})
     r = requests.get(url, timeout=50)
@@ -56,6 +57,7 @@ def main():
     path = download()
     with rasterio.open(path) as s:
         b2, b3, b4, b8, b11 = s.read().astype("float32")
+    # Open water: MNDWI > 0; wet or floating vegetation: NDMI > 0.3
     mndwi = (b3 - b11) / (b3 + b11 + 1e-6)
     ndmi = (b8 - b11) / (b8 + b11 + 1e-6)
     ndvi = (b8 - b4) / (b8 + b4 + 1e-6)
@@ -65,13 +67,16 @@ def main():
     lake = lake[(lake.year == 2026) & (lake.source == "S2")].to_crs(crs)
     peak = gpd.read_file(PROC / "scenarios.gpkg", layer="peak_2025").to_crs(crs)
     m_lake = features.geometry_mask(lake.geometry, sh, tr, invert=True)
+    # Search only below the 2025 peak and outside the 2026 yearly lake
     m_peak = features.geometry_mask(peak.geometry, sh, tr, invert=True) & ~m_lake
     wet = m_peak & ((mndwi > 0) | (ndmi > 0.3))
     lab, _ = ndimage.label(wet | m_lake, structure=np.ones((3, 3)))
+    # Keep wet patches connected to the lake; a 1-pixel opening removes noise but keeps clear open water
     keep = np.isin(lab, np.unique(lab[m_lake])) & wet
     keep = ndimage.binary_opening(keep, iterations=1) | (keep & (mndwi > 0))
     geoms = [shape(g) for g, v in features.shapes(keep.astype("uint8"), mask=keep, transform=tr) if v]
     g = gpd.GeoDataFrame(geometry=geoms, crs=crs).dissolve().explode(index_parts=False)
+    # Measure in UTM metres
     g = g.to_crs(32737)
     g = g[g.area >= 1000].copy()  # drop specks < 0.1 ha
     g["kind"] = "flooded or water-logged (water / floating vegetation)"
@@ -81,6 +86,7 @@ def main():
     b = gpd.read_file(PROC / "buildings.gpkg", layer="buildings")
     inside = gpd.sjoin(b[["area_m2", "geometry"]], g[["geometry"]], predicate="intersects").drop_duplicates(subset="geometry")
     wards = gpd.read_file(PROC / "admin.gpkg", layer="wards").to_crs(g.crs)
+    # Kihoto (Lakeview ward): flooded area and the buildings in it
     fk = gpd.overlay(g, wards[wards.name == "Lakeview"][["geometry"]], how="intersection")
     bk = gpd.sjoin(b[["area_m2", "geometry"]].to_crs(g.crs), fk[["geometry"]], predicate="intersects").drop_duplicates(subset="geometry")
     bk.to_file(out, layer="buildings_in_flood", driver="GPKG")

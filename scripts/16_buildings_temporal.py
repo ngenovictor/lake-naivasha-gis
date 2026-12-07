@@ -33,11 +33,14 @@ def download(path):
     ee.Initialize(project=EE_PROJECT)
     zones = gpd.read_file(PROC / "flood_zones.gpkg", layer="zones").to_crs(4326)
     w, s, e, n = zones.total_bounds
+    # Only the flooded zones' box (+~200 m), not the whole shore
     region = ee.Geometry.Rectangle([w - 0.002, s - 0.002, e + 0.002, n + 0.002])
+    # Download on the JRC 30 m grid, so cells line up with flood_first_year.tif
     proj = ee.ImageCollection("JRC/GSW1_4/YearlyHistory").first().projection().getInfo()
     coll = ee.ImageCollection("GOOGLE/Research/open-buildings-temporal/v1").filterBounds(region)
     bands = []
     for y in YEARS:
+        # One band per year 2016-2023: building count per source pixel, mosaicked
         img = (coll.filterDate(f"{y}-01-01", f"{y + 1}-01-01").select("building_fractional_count")
                .mosaic().rename(f"y{y}"))
         bands.append(img)
@@ -63,13 +66,16 @@ def main():
     zones = gpd.read_file(PROC / "flood_zones.gpkg", layer="zones")
     with rasterio.open(path) as src:
         means = src.read().astype("float64")
+        # Cut the flood-year raster to the same window as the download
         win = rasterio.windows.from_bounds(*src.bounds, transform=ftr)
         first = first_full[int(round(win.row_off)):int(round(win.row_off)) + src.height,
                            int(round(win.col_off)):int(round(win.col_off)) + src.width]
+    # Earth Engine averaged the source pixels (0.25 m2 each) into each 30 m cell: mean x cell area / 0.25 = buildings per cell
     cell_m2 = zones.area_km2.sum() * 1e6 / (first_full > 0).sum()
     counts = np.nan_to_num(means) * cell_m2 / 0.25
     rows = []
     for lo, hi in PERIODS:
+        # Cells that first flooded in this period: buildings standing there in each year
         sel = (first >= lo) & (first <= hi)
         row = {"period": f"{lo}-{hi}"}
         for i, y in enumerate(YEARS):

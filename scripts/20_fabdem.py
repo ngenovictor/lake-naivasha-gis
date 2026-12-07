@@ -28,6 +28,7 @@ def main():
     raw.parent.mkdir(parents=True, exist_ok=True)
     if not raw.exists():
         ee.Initialize(project=EE_PROJECT)
+        # FABDEM (bare earth: GLO-30 with forests and buildings removed) from the Earth Engine community catalogue
         c = ee.ImageCollection("projects/sat-io/open-datasets/FABDEM")
         region = ee.Geometry.Rectangle(list(LAKE_BBOX))
         proj = c.filterBounds(region).first().projection().getInfo()
@@ -41,6 +42,7 @@ def main():
                 data = z.read(next(n for n in z.namelist() if n.endswith(".tif")))
         raw.write_bytes(data)
         print(f"downloaded {len(data) / 1e6:.1f} MB")
+    # Reproject onto exactly the GLO-30 UTM grid (same extent and size) so the two DEMs compare cell by cell
     with rasterio.open(PROC / "dem_glo30_utm.tif") as ref:
         b, w, h = ref.bounds, ref.width, ref.height
     subprocess.run(["gdalwarp", "-q", "-overwrite", "-t_srs", "EPSG:32737", "-te", str(b.left), str(b.bottom),

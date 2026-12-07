@@ -25,6 +25,7 @@ def main():
     if out.exists():
         return
     ee.Initialize(project=EE_PROJECT)
+    # ESA WorldCover 2021 (v200), 10 m land cover, on its own grid
     img = ee.ImageCollection("ESA/WorldCover/v200").first()
     proj = img.projection().getInfo()
     url = img.getDownloadURL({"region": ee.Geometry.Rectangle(list(LAKE_BBOX)), "crs": proj["crs"],
@@ -32,6 +33,7 @@ def main():
     r = requests.get(url, timeout=50)
     r.raise_for_status()
     data = r.content
+    # Earth Engine sometimes returns a zip: unpack the GeoTIFF
     if data[:2] == b"PK":
         with zipfile.ZipFile(io.BytesIO(data)) as z:
             data = z.read(next(n for n in z.namelist() if n.endswith(".tif")))

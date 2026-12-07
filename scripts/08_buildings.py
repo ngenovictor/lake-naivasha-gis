@@ -25,6 +25,7 @@ def main():
     minx, miny, maxx, maxy = LAKE_BBOX
     con = duckdb.connect()
     con.sql("INSTALL httpfs; LOAD httpfs; INSTALL spatial; LOAD spatial;")
+    # Download once: building files overlapping the box, then only the buildings inside it
     if not raw.exists():
         files = [r[0] for r in con.sql(f"""
             SELECT assets.aws.href FROM '{STAC}' WHERE collection = 'building'
@@ -38,9 +39,11 @@ def main():
               WHERE bbox.xmin <= {maxx} AND bbox.xmax >= {minx}
                 AND bbox.ymin <= {maxy} AND bbox.ymax >= {miny}
             ) TO '{raw}' (FORMAT PARQUET)""")
+    # Load into GeoPandas (geometry via WKB) and reproject to UTM for areas in m2
     df = con.sql(f"SELECT id, class, height, num_floors, source, ST_AsWKB(geometry) AS wkb FROM '{raw}'").df()
     gdf = gpd.GeoDataFrame(df.drop(columns="wkb"), geometry=gpd.GeoSeries.from_wkb(df.wkb.map(bytes)),
                            crs=4326).to_crs(UTM)
+    # Footprint area: later used to tell homes (<= 300 m2) from greenhouses and other large buildings
     gdf["area_m2"] = gdf.area.round(1)
     gdf.to_file(PROC / "buildings.gpkg", layer="buildings", driver="GPKG")
     print(f"{len(gdf):,} buildings; by source:\n{gdf.source.value_counts().to_string()}")
