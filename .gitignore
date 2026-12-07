@@ -1,0 +1,10 @@
+# Downloads and results are large and re-creatable by the scripts
+data/
+*.tif
+*.tiff
+# Python
+.venv/
+__pycache__/
+# Secrets / auth
+.env
+*.json.key

@@ -1,0 +1,23 @@
+[project]
+name = "lake-naivasha-gis"
+version = "0.1.0"
+description = "Mapping the rise of Lake Naivasha: history, impact and projected flooding"
+requires-python = ">=3.12"
+dependencies = [
+  "rasterio",
+  "geopandas",
+  "shapely",
+  "pyogrio",
+  "rioxarray",
+  "xarray",
+  "pystac-client",
+  "planetary-computer",
+  "earthengine-api",
+  "matplotlib",
+  "requests",
+  "scipy>=1.18.1",
+  "pyproj>=3.8.0",
+  "duckdb>=2.0.1",
+  "markdown>=3.11.4",
+  "imageio-ffmpeg>=0.8.2",
+]
