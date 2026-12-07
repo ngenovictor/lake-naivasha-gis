@@ -18,7 +18,7 @@ Run every script from the project folder as `uv run python -I scripts/<script>.p
   - **Watershed box** `36.0, -1.2, 37.0, 0.0` (minx, miny, maxx, maxy)
   - **Lake-shore box** `36.22, -0.92, 36.50, -0.66`
   - **Lake centre** `36.35, -0.77`
-- `data/raw/` holds downloads exactly as received. `data/processed/` holds outputs. Neither is in git.
+- `data/raw/` will hold downloads exactly as received. `data/processed/` will hold outputs.
 
 ---
 
