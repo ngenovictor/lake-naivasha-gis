@@ -24,7 +24,7 @@ Run every script from the project folder as `uv run python -I scripts/<script>.p
 
 ## 0. Setup
 
-1. Install the system software: QGIS 4.x with the GRASS provider, GDAL 3.x (its command-line tools `gdalwarp`, `gdaldem` and `gdal_polygonize.py` come with a standard install, e.g. the `gdal-bin` package on Ubuntu), git and [uv](https://docs.astral.sh/uv/).
+1. Install the system software: [QGIS](https://qgis.org/download/) 4.x with the [GRASS](https://grass.osgeo.org/download/) provider, [GDAL](https://gdal.org/en/stable/download.html) 3.x (its command-line tools `gdalwarp`, `gdaldem` and `gdal_polygonize.py` come with a standard install, e.g. the `gdal-bin` package on Ubuntu), [git](https://git-scm.com/downloads) and [uv](https://docs.astral.sh/uv/getting-started/installation/).
 2. Get the code and create the Python environment:
 
         git clone https://github.com/ngenovictor/lake-naivasha-gis
